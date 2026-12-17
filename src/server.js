@@ -80,7 +80,7 @@ app.post('/api/admin/login', (request, response) => {
 
   response.cookie('yn_admin_session', createSessionToken(email), {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: process.env.COOKIE_SAMESITE || 'lax',
     secure: process.env.NODE_ENV === 'production',
     maxAge: 8 * 60 * 60 * 1000,
   });

@@ -18,4 +18,6 @@ Deploy this `Server` directory to a Node host such as Render, Railway or Fly.io.
 
 Current Render API URL: https://yn-build-civil-server.onrender.com
 
+For a frontend hosted on a different domain, set `COOKIE_SAMESITE=none`, `NODE_ENV=production`, and include the cPanel domain in `FRONTEND_ORIGINS`.
+
 Never commit `.env`, MongoDB credentials, admin passwords or session secrets.
