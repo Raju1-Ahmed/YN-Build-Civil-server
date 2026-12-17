@@ -16,4 +16,6 @@ The frontend Vite server proxies `/api` to `http://localhost:5000` during local 
 
 Deploy this `Server` directory to a Node host such as Render, Railway or Fly.io. Add the variables from `.env.example` in the host dashboard. Then set the frontend `VITE_QUOTE_ENDPOINT` to the deployed API URL plus `/api/submit-enquiry` and add the deployed frontend origin to `FRONTEND_ORIGINS`.
 
+Current Render API URL: https://yn-build-civil-server.onrender.com
+
 Never commit `.env`, MongoDB credentials, admin passwords or session secrets.
