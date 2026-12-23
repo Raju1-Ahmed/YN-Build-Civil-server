@@ -9,10 +9,16 @@ import { createPropertyDevelopmentRoutes, propertyDevelopmentUploadErrorHandler 
 
 const app = express();
 const port = Number(process.env.PORT || 5000);
-const frontendOrigins = (process.env.FRONTEND_ORIGINS || 'http://localhost:5173')
+const configuredFrontendOrigins = (process.env.FRONTEND_ORIGINS || '')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
+const frontendOrigins = [...new Set([
+  ...configuredFrontendOrigins,
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'https://yn-property-development.netlify.app',
+])];
 
 if (!process.env.MONGODB_URI || !process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD || !process.env.SESSION_SECRET) {
   throw new Error('Missing MONGODB_URI, ADMIN_EMAIL, ADMIN_PASSWORD or SESSION_SECRET in Server/.env');
