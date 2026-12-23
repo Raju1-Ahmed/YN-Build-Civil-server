@@ -9,6 +9,8 @@ import { createPropertyDevelopmentRoutes, propertyDevelopmentUploadErrorHandler 
 
 const app = express();
 const port = Number(process.env.PORT || 5000);
+const adminEmail = process.env.YNDEV_ADMIN_EMAIL || process.env.ADMIN_EMAIL;
+const adminPassword = process.env.YNDEV_ADMIN_PASSWORD || process.env.ADMIN_PASSWORD;
 const configuredFrontendOrigins = (process.env.FRONTEND_ORIGINS || '')
   .split(',')
   .map((origin) => origin.trim())
@@ -20,8 +22,8 @@ const frontendOrigins = [...new Set([
   'https://yn-property-development.netlify.app',
 ])];
 
-if (!process.env.MONGODB_URI || !process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD || !process.env.SESSION_SECRET) {
-  throw new Error('Missing MONGODB_URI, ADMIN_EMAIL, ADMIN_PASSWORD or SESSION_SECRET in Server/.env');
+if (!process.env.MONGODB_URI || !adminEmail || !adminPassword || !process.env.SESSION_SECRET) {
+  throw new Error('Missing MONGODB_URI, YNDEV_ADMIN_EMAIL, YNDEV_ADMIN_PASSWORD or SESSION_SECRET in Server/.env');
 }
 
 app.use(cors({ origin: frontendOrigins, credentials: true }));
@@ -85,7 +87,7 @@ app.get('/health', (_request, response) => response.json({ ok: true, service: 'y
 
 app.post('/api/admin/login', (request, response) => {
   const { email, password } = request.body || {};
-  if (email !== process.env.ADMIN_EMAIL || password !== process.env.ADMIN_PASSWORD) {
+  if (email !== adminEmail || password !== adminPassword) {
     return response.status(401).json({ error: 'Invalid admin email or password.' });
   }
 
