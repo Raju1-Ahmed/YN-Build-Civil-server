@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import mongoose from 'mongoose';
 import { PropertyDevelopmentEnquiry } from '../models/propertyDevelopmentEnquiry.js';
+import { getEnv } from '../config/env.js';
 
 const allowedExtensions = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.doc', '.docx', '.xls', '.xlsx', '.dwg', '.dxf']);
 const allowedMimeTypes = new Set([
@@ -28,7 +29,7 @@ const createReference = () => {
 const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
 const sendAdminEmail = async (enquiry) => {
-  if (!process.env.BREVO_API_KEY || !process.env.BREVO_SENDER_EMAIL || !process.env.ADMIN_NOTIFICATION_EMAIL) {
+  if (!getEnv('BREVO_API_KEY') || !getEnv('BREVO_SENDER_EMAIL') || !getEnv('ADMIN_NOTIFICATION_EMAIL')) {
     console.warn('Brevo notification skipped: configure BREVO_API_KEY, BREVO_SENDER_EMAIL and ADMIN_NOTIFICATION_EMAIL.');
     return;
   }
@@ -56,10 +57,10 @@ const sendAdminEmail = async (enquiry) => {
 
   const response = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
-    headers: { accept: 'application/json', 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json' },
+    headers: { accept: 'application/json', 'api-key': getEnv('BREVO_API_KEY'), 'content-type': 'application/json' },
     body: JSON.stringify({
-      sender: { email: process.env.BREVO_SENDER_EMAIL, name: process.env.BREVO_SENDER_NAME || 'YN Property Development' },
-      to: [{ email: process.env.ADMIN_NOTIFICATION_EMAIL }],
+      sender: { email: getEnv('BREVO_SENDER_EMAIL'), name: getEnv('BREVO_SENDER_NAME', 'YN Property Development') },
+      to: [{ email: getEnv('ADMIN_NOTIFICATION_EMAIL') }],
       subject: `New property development enquiry ${enquiry.enquiryReference}`,
       textContent: body,
     }),

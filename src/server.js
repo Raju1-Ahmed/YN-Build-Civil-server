@@ -6,12 +6,14 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import multer from 'multer';
 import { createPropertyDevelopmentRoutes, propertyDevelopmentUploadErrorHandler } from './routes/propertyDevelopmentEnquiry.js';
+import { getEnv } from './config/env.js';
 
 const app = express();
-const port = Number(process.env.PORT || 5000);
-const adminEmail = process.env.YNDEV_ADMIN_EMAIL || process.env.ADMIN_EMAIL;
-const adminPassword = process.env.YNDEV_ADMIN_PASSWORD || process.env.ADMIN_PASSWORD;
-const configuredFrontendOrigins = (process.env.FRONTEND_ORIGINS || '')
+const nodeEnvironment = getEnv('NODE_ENV', 'development');
+const port = Number(getEnv('PORT', 5000));
+const adminEmail = getEnv('ADMIN_EMAIL');
+const adminPassword = getEnv('ADMIN_PASSWORD');
+const configuredFrontendOrigins = (getEnv('FRONTEND_ORIGINS', '') || '')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
@@ -22,7 +24,7 @@ const frontendOrigins = [...new Set([
   'https://yn-property-development.netlify.app',
 ])];
 
-if (!process.env.MONGODB_URI || !adminEmail || !adminPassword || !process.env.SESSION_SECRET) {
+if (!getEnv('MONGODB_URI') || !adminEmail || !adminPassword || !getEnv('SESSION_SECRET')) {
   throw new Error('Missing MONGODB_URI, YNDEV_ADMIN_EMAIL, YNDEV_ADMIN_PASSWORD or SESSION_SECRET in Server/.env');
 }
 
@@ -63,20 +65,20 @@ let gridBucket;
 let propertyDevelopmentGridBucket;
 const connectDatabase = async () => {
   if (mongoose.connection.readyState === 1) return;
-  await mongoose.connect(process.env.MONGODB_URI);
+  await mongoose.connect(getEnv('MONGODB_URI'));
   gridBucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: 'projectFiles' });
   propertyDevelopmentGridBucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: 'propertyDevelopmentFiles' });
 };
 
 const getPropertyDevelopmentGridBucket = () => propertyDevelopmentGridBucket;
 
-const createSessionToken = (email) => jwt.sign({ email, role: 'admin' }, process.env.SESSION_SECRET, { expiresIn: '8h' });
+const createSessionToken = (email) => jwt.sign({ email, role: 'admin' }, getEnv('SESSION_SECRET'), { expiresIn: '8h' });
 
 const requireAdmin = (request, response, next) => {
   try {
     const token = request.cookies.yn_admin_session;
     if (!token) return response.status(401).json({ error: 'Admin authentication required.' });
-    request.admin = jwt.verify(token, process.env.SESSION_SECRET);
+    request.admin = jwt.verify(token, getEnv('SESSION_SECRET'));
     return next();
   } catch {
     return response.status(401).json({ error: 'Your admin session has expired.' });
@@ -93,8 +95,8 @@ app.post('/api/admin/login', (request, response) => {
 
   response.cookie('yn_admin_session', createSessionToken(email), {
     httpOnly: true,
-    sameSite: process.env.NODE_ENV === 'production' ? 'none' : (process.env.COOKIE_SAMESITE || 'lax'),
-    secure: process.env.NODE_ENV === 'production',
+    sameSite: nodeEnvironment === 'production' ? 'none' : getEnv('COOKIE_SAMESITE', 'lax'),
+    secure: nodeEnvironment === 'production',
     maxAge: 8 * 60 * 60 * 1000,
   });
   return response.json({ ok: true });
