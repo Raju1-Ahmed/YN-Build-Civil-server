@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import multer from 'multer';
+import { createPropertyDevelopmentRoutes, propertyDevelopmentUploadErrorHandler } from './routes/propertyDevelopmentEnquiry.js';
 
 const app = express();
 const port = Number(process.env.PORT || 5000);
@@ -51,11 +52,15 @@ const upload = multer({
 });
 
 let gridBucket;
+let propertyDevelopmentGridBucket;
 const connectDatabase = async () => {
   if (mongoose.connection.readyState === 1) return;
   await mongoose.connect(process.env.MONGODB_URI);
   gridBucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: 'projectFiles' });
+  propertyDevelopmentGridBucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: 'propertyDevelopmentFiles' });
 };
+
+const getPropertyDevelopmentGridBucket = () => propertyDevelopmentGridBucket;
 
 const createSessionToken = (email) => jwt.sign({ email, role: 'admin' }, process.env.SESSION_SECRET, { expiresIn: '8h' });
 
@@ -181,6 +186,13 @@ app.get('/api/admin/files/:id', requireAdmin, async (request, response, next) =>
     return next(error);
   }
 });
+
+app.use('/api/property-development', createPropertyDevelopmentRoutes({
+  connectDatabase,
+  getGridBucket: getPropertyDevelopmentGridBucket,
+  requireAdmin,
+}));
+app.use(propertyDevelopmentUploadErrorHandler);
 
 app.use((error, _request, response, _next) => {
   console.error(error);
