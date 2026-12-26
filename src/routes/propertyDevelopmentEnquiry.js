@@ -4,12 +4,10 @@ import mongoose from 'mongoose';
 import { PropertyDevelopmentEnquiry } from '../models/propertyDevelopmentEnquiry.js';
 import { getEnv } from '../config/env.js';
 
-const allowedExtensions = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.doc', '.docx', '.xls', '.xlsx', '.dwg', '.dxf']);
+const allowedExtensions = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.doc', '.docx']);
 const allowedMimeTypes = new Set([
   'application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/acad', 'application/dxf', 'image/vnd.dwg', 'application/octet-stream',
 ]);
 
 const upload = multer({
@@ -17,7 +15,8 @@ const upload = multer({
   limits: { files: 10, fileSize: 20 * 1024 * 1024 },
   fileFilter: (_request, file, callback) => {
     const extension = file.originalname.toLowerCase().slice(file.originalname.lastIndexOf('.'));
-    callback(null, allowedExtensions.has(extension) && allowedMimeTypes.has(file.mimetype));
+    if (!allowedExtensions.has(extension) || !allowedMimeTypes.has(file.mimetype)) return callback(new Error('Unsupported file type.'));
+    return callback(null, true);
   },
 });
 
@@ -27,6 +26,14 @@ const createReference = () => {
 };
 
 const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+const allowedServiceOptions = {
+  Design: new Set(['New Residential Home Design', 'Duplex / Dual Occupancy Design', 'Multi-Dwelling Development Design', 'Subdivision / Land Development Design', 'Site Planning & Layout', 'Architectural Plans', 'Other']),
+  Demolition: new Set(['Residential House Demolition', 'Commercial Building Demolition', 'Partial Demolition', 'Garage / Shed Removal', 'Concrete Slab / Footing Removal', 'Site Clearing', 'Other']),
+  'Civil Works': new Set(['Subdivision & Land Development', 'Site Preparation & Earthworks', 'Land Clearing & Excavation', 'Cut & Fill', 'Retaining Walls', 'Stormwater Drainage', 'Driveways & Access Works', 'Water & Sewer Connections', 'Other']),
+  Construction: new Set(['New Residential Home Construction', 'Duplex / Dual Occupancy Construction', 'Multi-Residential Construction', 'Commercial Construction', 'Complete Construction', 'Construction Project Management', 'Construction Completion', 'Other']),
+  'Property Sales': new Set(['Residential Property Sales', 'New Development Sales', 'Off-the-Plan Marketing', 'Development / Land Sales', 'Subdivision Lot Sales', 'Property Marketing & Promotion', 'Other']),
+};
+const allowedTimelines = new Set(['', 'As soon as possible', 'Within 1 month', 'Within 1–3 months', 'Within 3–6 months', 'Within 6–12 months', 'More than 12 months', 'Just planning / Getting quotes', 'Not sure yet']);
 
 const sendAdminEmail = async (enquiry) => {
   if (!getEnv('BREVO_API_KEY') || !getEnv('BREVO_SENDER_EMAIL') || !getEnv('ADMIN_NOTIFICATION_EMAIL')) {
@@ -41,18 +48,14 @@ const sendAdminEmail = async (enquiry) => {
     `Name: ${enquiry.customer.fullName}`,
     `Email: ${enquiry.customer.email}`,
     `Phone: ${enquiry.customer.phone}`,
-    `Company: ${enquiry.customer.companyName || 'Not provided'}`,
     '',
     'Services:', serviceText,
     '',
-    `Suburb: ${enquiry.project.suburb}`,
-    `Postcode: ${enquiry.project.postcode}`,
-    `Address: ${enquiry.project.fullAddress || 'Not provided'}`,
-    `Budget: ${enquiry.project.budget || 'Not provided'}`,
-    `Expected sale value: ${enquiry.project.expectedSaleValue || 'Not provided'}`,
+    `Project location: ${enquiry.project.location}`,
     `Timeline: ${enquiry.project.timeline || 'Not provided'}`,
     `Additional information: ${enquiry.project.additionalInformation || 'Not provided'}`,
     `Files: ${enquiry.files.length}`,
+    ...enquiry.files.map((file) => `Secure file link: ${getEnv('PUBLIC_API_BASE', 'https://yn-build-civil-server.onrender.com')}/api/property-development/enquiries/${enquiry._id}/files/${file.fileId}`),
   ].join('\n');
 
   const response = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -74,13 +77,18 @@ export const createPropertyDevelopmentRoutes = ({ connectDatabase, getGridBucket
   router.post('/enquiries', upload.array('projectFiles', 10), async (request, response, next) => {
     try {
       const payload = JSON.parse(request.body.payload || '{}');
-      const { customer, services, project, privacyConsent } = payload;
+      const { customer, services, project, privacyConsent, website } = payload;
+      if (website) return response.status(400).json({ error: 'Unable to submit this enquiry.' });
       if (!customer?.fullName || !customer?.email || !isEmail(customer.email) || !customer?.phone) return response.status(400).json({ error: 'Valid customer details are required.' });
       if (!Array.isArray(services) || services.length === 0) return response.status(400).json({ error: 'Select at least one service.' });
-      if (!project?.suburb || !project?.postcode) return response.status(400).json({ error: 'Project suburb and postcode are required.' });
+      if (!project?.location?.trim()) return response.status(400).json({ error: 'Project location is required.' });
+      if (!allowedTimelines.has(project.timeline || '')) return response.status(400).json({ error: 'Select a valid project timeline.' });
+      if (services.some((service) => !allowedServiceOptions[service.name] || !Array.isArray(service.selections) || service.selections.some((option) => !allowedServiceOptions[service.name].has(option)))) return response.status(400).json({ error: 'One or more service selections are invalid.' });
       if (privacyConsent !== true) return response.status(400).json({ error: 'Privacy consent is required.' });
 
       await connectDatabase();
+      const recentDuplicate = await PropertyDevelopmentEnquiry.findOne({ 'customer.email': customer.email.trim().toLowerCase(), 'customer.phone': customer.phone.trim(), createdAt: { $gte: new Date(Date.now() - 30 * 1000) } }).lean();
+      if (recentDuplicate) return response.status(409).json({ error: 'This enquiry was already submitted. Please wait before trying again.' });
       const gridBucket = getGridBucket();
       const files = [];
       for (const file of request.files || []) {
@@ -91,8 +99,8 @@ export const createPropertyDevelopmentRoutes = ({ connectDatabase, getGridBucket
         });
         files.push({ fileId, filename: file.originalname, contentType: file.mimetype, size: file.size });
       }
-      const enquiry = await PropertyDevelopmentEnquiry.create({ enquiryReference: createReference(), customer, services, project, privacyConsent: true, files });
-      try { await sendAdminEmail(enquiry); } catch (emailError) { console.error(emailError.message); }
+      const enquiry = await PropertyDevelopmentEnquiry.create({ enquiryReference: createReference(), customer: { ...customer, email: customer.email.trim().toLowerCase() }, services, project: { location: project.location.trim(), timeline: project.timeline || '', additionalInformation: project.additionalInformation || '' }, privacyConsent: true, files });
+      try { await sendAdminEmail(enquiry); await PropertyDevelopmentEnquiry.updateOne({ _id: enquiry._id }, { emailNotificationStatus: 'sent', emailNotificationSentAt: new Date(), emailNotificationError: '' }); } catch (emailError) { console.error(emailError.message); await PropertyDevelopmentEnquiry.updateOne({ _id: enquiry._id }, { emailNotificationStatus: 'failed', emailNotificationError: emailError.message }); }
       return response.status(201).json({ ok: true, enquiryReference: enquiry.enquiryReference });
     } catch (error) { return next(error); }
   });
@@ -118,5 +126,6 @@ export const createPropertyDevelopmentRoutes = ({ connectDatabase, getGridBucket
 
 export const propertyDevelopmentUploadErrorHandler = (error, _request, response, next) => {
   if (error instanceof multer.MulterError || error.message?.includes('File too large')) return response.status(400).json({ error: 'Upload up to 10 supported files, maximum 20 MB each.' });
+  if (error.message?.includes('Unsupported file type')) return response.status(400).json({ error: 'Only PDF, JPG, JPEG, PNG, WEBP, DOC and DOCX files are supported.' });
   return next(error);
 };
