@@ -13,15 +13,21 @@ const nodeEnvironment = getEnv('NODE_ENV', 'development');
 const port = Number(getEnv('PORT', 5000));
 const adminEmail = getEnv('ADMIN_EMAIL');
 const adminPassword = getEnv('ADMIN_PASSWORD');
+const normaliseFrontendOrigin = (origin) => origin
+  .trim()
+  .replace(/^https\\:\/\//, 'https://')
+  .replace(/\/+$/, '');
 const configuredFrontendOrigins = (getEnv('FRONTEND_ORIGINS', '') || '')
   .split(',')
-  .map((origin) => origin.trim())
+  .map(normaliseFrontendOrigin)
   .filter(Boolean);
 const frontendOrigins = [...new Set([
   ...configuredFrontendOrigins,
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'https://yn-property-development.netlify.app',
+  'https://ynbuildingandcivil.com.au',
+  'https://www.ynbuildingandcivil.com.au',
 ])];
 
 if (!getEnv('MONGODB_URI') || !adminEmail || !adminPassword || !getEnv('SESSION_SECRET')) {
